@@ -18,6 +18,7 @@ Item {
   property string glassMode: "frosted"
   property string sizeMode: "mini"     // mini | large
   property bool soundEnabled: false    // muted by default
+  property string audioProfile: "off"   // off | pulse | riff | rubber | glassline (needs SuperCollider)
   property bool alwaysOnTop: false
   property int savedX: -1
   property int savedY: -1
@@ -37,6 +38,7 @@ Item {
       if (typeof data.glassMode === "string" && data.glassMode.length > 0) glassMode = data.glassMode
       if (data.sizeMode === "mini" || data.sizeMode === "large") sizeMode = data.sizeMode
       if (typeof data.soundEnabled === "boolean") soundEnabled = data.soundEnabled
+      if (data.audioProfile === "off" || data.audioProfile === "pulse" || data.audioProfile === "riff" || data.audioProfile === "rubber" || data.audioProfile === "glassline") audioProfile = data.audioProfile
       if (typeof data.alwaysOnTop === "boolean") alwaysOnTop = data.alwaysOnTop
       if (typeof data.x === "number" && isFinite(data.x)) savedX = Math.round(data.x)
       if (typeof data.y === "number" && isFinite(data.y)) savedY = Math.round(data.y)
@@ -56,6 +58,7 @@ Item {
       glassMode: glassMode,
       sizeMode: sizeMode,
       soundEnabled: soundEnabled,
+      audioProfile: audioProfile,
       alwaysOnTop: alwaysOnTop,
       x: savedX,
       y: savedY,
@@ -71,6 +74,7 @@ Item {
     if (typeof patch.glassMode === "string") glassMode = patch.glassMode
     if (patch.sizeMode === "mini" || patch.sizeMode === "large") sizeMode = patch.sizeMode
     if (typeof patch.soundEnabled === "boolean") soundEnabled = patch.soundEnabled
+    if (patch.audioProfile === "off" || patch.audioProfile === "pulse" || patch.audioProfile === "riff" || patch.audioProfile === "rubber" || patch.audioProfile === "glassline") audioProfile = patch.audioProfile
     if (typeof patch.alwaysOnTop === "boolean") alwaysOnTop = patch.alwaysOnTop
     if (typeof patch.x === "number") savedX = Math.round(patch.x)
     if (typeof patch.y === "number") savedY = Math.round(patch.y)
@@ -96,6 +100,7 @@ Item {
     glassMode: service.glassMode
     sizeMode: service.sizeMode
     soundEnabled: service.soundEnabled
+    audioProfile: service.audioProfile
     alwaysOnTop: service.alwaysOnTop
     savedX: service.savedX
     savedY: service.savedY
@@ -110,6 +115,7 @@ Item {
   //   omarchy-shell tonydeagle.tetris size <mini|large>
   //   omarchy-shell tonydeagle.tetris resetPosition
   //   omarchy-shell tonydeagle.tetris palette <aurora|omarchy|cyber|sunset|frosted>
+  //   omarchy-shell tonydeagle.tetris audioProfile <off|pulse|riff|rubber|glassline>
   ShellIpc {
     target: "tonydeagle.tetris"
 
@@ -148,6 +154,13 @@ Item {
     function resetPosition(): string {
       widget.resetPosition()
       return "ok"
+    }
+
+    function audioProfile(name: string): string {
+      var clean = String(name || "").trim().toLowerCase()
+      if (clean !== "off" && clean !== "pulse" && clean !== "riff" && clean !== "rubber" && clean !== "glassline") return "invalid profile"
+      service.mergeSettings({ audioProfile: clean })
+      return clean
     }
 
     function palette(name: string): string {

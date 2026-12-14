@@ -11,6 +11,7 @@ A modern, frosted-glass mini Tetris desktop widget built as a native **Omarchy S
 - **Modern Guideline Tetris** — 7-bag randomizer, SRS rotation with wall kicks, ghost landing preview, Hold piece, 3-piece Next queue, lock delay, combos, Back-to-Back Tetris bonuses, and persistent high score.
 - **Two Sizes** — switch between **Mini** (`296 × 480`) and **Large** (`390 × 616`) right from the style drawer.
 - **Crystalline Sound Effects** — 9 lightweight synthesized glass audio cues via `QtMultimedia`, **muted by default** (zero audio streams until unmuted).
+- **Optional Live Music (Audioflo)** — pick a Music track in the style drawer and a SuperCollider score follows your play speed. **Off by default**; needs SuperCollider.
 - **Full Desktop Control** — click the widget to focus keyboard controls (auto-pauses when you click another window), drag the header bar anywhere on screen, use the tactile bottom mouse buttons, or close (`✕`) and reopen anytime.
 
 ## Installation
@@ -65,6 +66,28 @@ Keywords=tetris;widget;desktop;glass;game;
 EOF
 ```
 
+
+## Live Music (Audioflo, optional)
+
+Audioflo adds live background music that follows how fast you play. The game's drop interval is the music's 16th-note clock, so the tempo climbs as you level up, and key taps, falling pieces, locks and line clears push the groove.
+
+Music is **off by default**. With it off, or without SuperCollider installed, the widget behaves exactly as before and starts no extra processes.
+
+To turn it on:
+
+1. Install SuperCollider (provides `sclang`): `omarchy pkg add supercollider` (or `sudo pacman -S supercollider`).
+2. Open the style drawer and pick a **Music** track:
+   - **Pulse** — a rate-driven bed that gets busier and louder as you speed up.
+   - **Riffs** — plucked chord riffs on your moves, drops and clears.
+   - **Rubber** — playful rubber-toy squeaks and slides.
+   - **Glassline** — an original D-minor synthwave theme that loops cleanly and opens a higher section from level 5.
+
+If SuperCollider is missing, the drawer shows a hint and nothing else changes. Pick **Off** to stop the music.
+
+Under the hood, `audioflo/bridge.py` reads trigger lines from the widget and sends them over OSC to `audioflo/engine.scd`. It uses UDP ports 57140/57141 on localhost (override with `AUDIOFLO_LANG_PORT` / `AUDIOFLO_SERVER_PORT`) and logs to `~/.local/state/omarchy/audioflo.log`. Run `python3 audioflo/test_theme.py` for the score tests (needs numpy), and `python3 audioflo/render_preview.py` to render a Glassline preview to `previews/glass-theme.ogg` (needs numpy and ffmpeg).
+
+Music by [Luke Morrison](https://github.com/lukejmorrison), built on top of tonydeagle's Glass Tetris. Thanks to [tonydeagle](https://github.com/tonydeagle) for the original widget.
+
 ## Controls
 
 | Action | Keyboard | Mouse / Widget |
@@ -93,10 +116,11 @@ omarchy-shell tonydeagle.tetris toggleLayer     # Switch Desktop vs. On Top
 omarchy-shell tonydeagle.tetris toggleSound     # Mute / unmute sound effects
 omarchy-shell tonydeagle.tetris size large      # Switch size: mini | large
 omarchy-shell tonydeagle.tetris palette aurora  # aurora | omarchy | cyber | sunset | frosted
+omarchy-shell tonydeagle.tetris audioProfile glassline  # Music: off | pulse | riff | rubber | glassline
 omarchy-shell tonydeagle.tetris resetPosition   # Reset to default desktop position
 ```
 
-State (position, high score, palette, glass opacity, size, sound, and visibility) is stored in `~/.local/state/omarchy/tetris-widget.json`.
+State (position, high score, palette, glass opacity, size, sound, music, and visibility) is stored in `~/.local/state/omarchy/tetris-widget.json`.
 
 ## License
 

@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -14,6 +15,10 @@ PanelWindow {
   property string glassMode: "frosted" // clear | frosted | deep
   property string sizeMode: "mini"     // mini | large
   property bool soundEnabled: false    // muted by default
+  property string audioProfile: "off"   // off | pulse | riff | rubber | glassline (needs SuperCollider)
+  property bool musicMissing: false    // set when the bridge reports sclang is not installed
+  readonly property bool musicWanted: widgetVisible && audioProfile !== "off" && !musicMissing
+  onAudioProfileChanged: if (audioflo && audioflo.running) audioTrigger("go")
   property bool alwaysOnTop: false
   property int savedX: -1
   property int savedY: -1
@@ -140,6 +145,49 @@ PanelWindow {
     audioLoader.item.play(kind)
   }
 
+  // Optional live music (Audioflo). Off by default; nothing is spawned until a
+  // Music track is picked. The bridge exits with code 3 when SuperCollider is missing.
+  Process {
+    id: audioflo
+    command: ["python3", "-u", win.audiofloBridgePath()]
+    stdinEnabled: true
+    running: win.musicWanted
+    onRunningChanged: {
+      if (running && win.gamePhase === "playing") win.audioTrigger("go")
+    }
+    onExited: function(exitCode) {
+      if (exitCode === 3) {
+        win.musicMissing = true
+        audioflo.running = Qt.binding(function() { return win.musicWanted })
+        return
+      }
+      if (win.musicWanted)
+        audiofloRestart.restart()
+    }
+  }
+
+  Timer {
+    id: audiofloRestart
+    interval: 1500
+    repeat: false
+    onTriggered: audioflo.running = Qt.binding(function() { return win.musicWanted })
+  }
+
+  function audiofloBridgePath() {
+    var url = Qt.resolvedUrl("audioflo/bridge.py").toString()
+    if (url.indexOf("file://") === 0)
+      url = decodeURIComponent(url.substring(7))
+    return url
+  }
+
+  function audioTrigger(kind, profile) {
+    var which = profile || audioProfile
+    if (which !== "pulse" && which !== "riff" && which !== "rubber" && which !== "glassline") return
+    if (!audioflo.running) return
+    var level = currentLevel || 1
+    audioflo.write(kind + " " + level + " " + Engine.dropIntervalMs(level) + " " + which + "\n")
+  }
+
   function toggleSound() {
     var next = !soundEnabled
     settingsModified({ soundEnabled: next })
@@ -196,6 +244,7 @@ PanelWindow {
       win.lockMoves = 0
       if (prevPhase !== "gameover" && win.game.phase === "gameover") {
         win.playSfx("gameover")
+        win.audioTrigger("stop")
       }
       win.syncAndPaint()
     }
@@ -289,6 +338,7 @@ PanelWindow {
     if (game && game.phase === "playing") {
       game.phase = "paused"
       lockTimer.stop()
+      audioTrigger("stop")
       syncAndPaint()
     }
     keyCatcher.focus = false
@@ -319,6 +369,7 @@ PanelWindow {
     lockMoves = 0
     if (res && res.cleared > 0) {
       playSfx(res.cleared >= 4 ? "tetris" : "clear")
+      audioTrigger(res.cleared >= 4 ? "tetris" : "clear")
       if (game.level > prevLevel) levelUpSfxTimer.restart()
       triggerBanner(game.lastBanner)
       clearFlashProgress = 0
@@ -326,10 +377,13 @@ PanelWindow {
       clearFinishTimer.restart()
     } else if (prevPhase !== "gameover" && game.phase === "gameover") {
       playSfx("gameover")
+      audioTrigger("stop")
     } else if (wasHardDrop) {
       playSfx("drop")
+      audioTrigger("drop")
     } else if (res && res.locked) {
       playSfx("lock")
+      audioTrigger("lock")
     }
     syncAndPaint()
   }
@@ -355,6 +409,7 @@ PanelWindow {
     if (!game || game.phase !== "playing" || game.clearingRows.length > 0) return
     var moved = Engine.move(game, 0, 1)
     if (moved) {
+      audioTrigger("fall")
       checkGroundLock(false)
       syncAndPaint()
     } else {
@@ -382,6 +437,7 @@ PanelWindow {
     }
     gravityTimer.restart()
     syncAndPaint()
+    audioTrigger("go")
   }
 
   function actionTogglePause() {
@@ -390,15 +446,18 @@ PanelWindow {
     if (game.phase === "playing") {
       game.phase = "paused"
       lockTimer.stop()
+      audioTrigger("stop")
     } else if (game.phase === "paused" || game.phase === "ready") {
       styleDrawerOpen = false
       game = Engine.startGame(game)
       gravityTimer.restart()
+      audioTrigger("go")
     } else if (game.phase === "gameover") {
       styleDrawerOpen = false
       game = Engine.restartGame(win.currentBest)
       lockMoves = 0
       gravityTimer.restart()
+      audioTrigger("go")
     }
     syncAndPaint()
   }
@@ -412,6 +471,7 @@ PanelWindow {
     lockMoves = 0
     gravityTimer.restart()
     syncAndPaint()
+    audioTrigger("go")
   }
 
   function actionMove(dx, dy) {
@@ -420,6 +480,7 @@ PanelWindow {
     if (game.phase !== "playing") return
     if (Engine.move(game, dx, dy)) {
       if (dx !== 0) playSfx("move")
+      audioTrigger("key")
       checkGroundLock(dy === 0)
       syncAndPaint()
     }
@@ -431,6 +492,7 @@ PanelWindow {
     if (game.phase !== "playing") return
     if (Engine.rotate(game, dir)) {
       playSfx("rotate")
+      audioTrigger("key")
       checkGroundLock(true)
       syncAndPaint()
     }
@@ -458,7 +520,9 @@ PanelWindow {
     if (game.phase !== "playing") return
     var prevPhase = game.phase
     if (Engine.hold(game)) {
-      playSfx(prevPhase !== "gameover" && game.phase === "gameover" ? "gameover" : "hold")
+      var ended = prevPhase !== "gameover" && game.phase === "gameover"
+      playSfx(ended ? "gameover" : "hold")
+      audioTrigger(ended ? "stop" : "key")
       lockTimer.stop()
       lockMoves = 0
       syncAndPaint()
@@ -476,6 +540,7 @@ PanelWindow {
     if (game && game.phase === "playing") {
       game.phase = "paused"
       lockTimer.stop()
+      audioTrigger("stop")
       syncAndPaint()
     }
     keyCatcher.focus = false
@@ -579,6 +644,7 @@ PanelWindow {
           if (!activeFocus && win.game && win.game.phase === "playing") {
             win.game.phase = "paused"
             lockTimer.stop()
+            win.audioTrigger("stop")
             win.syncAndPaint()
           }
         }
@@ -1715,6 +1781,71 @@ PanelWindow {
                   onClicked: win.toggleSound()
                 }
               }
+            }
+          }
+
+          // Music track. Off by default; the tracks need SuperCollider (sclang).
+          Column {
+            width: parent.width
+            spacing: 5
+
+            PlainText {
+              text: strings.t("music")
+              color: win.mutedColor
+              font.pixelSize: 9
+              font.bold: true
+              font.letterSpacing: 1.2
+            }
+
+            Row {
+              width: parent.width
+              spacing: 5
+
+              Repeater {
+                model: [
+                  { id: "off", label: strings.t("musicOff") },
+                  { id: "pulse", label: strings.t("profilePulse") },
+                  { id: "riff", label: strings.t("profileRiff") },
+                  { id: "rubber", label: strings.t("profileRubber") },
+                  { id: "glassline", label: strings.t("profileGlassline") }
+                ]
+                delegate: Rectangle {
+                  required property var modelData
+                  readonly property bool selected: win.audioProfile === modelData.id
+                  width: Math.floor((parent.width - 20) / 5)
+                  height: 24
+                  radius: 8
+                  color: selected ? Util.alpha(win.accentColor, 0.26) : Qt.rgba(1, 1, 1, 0.07)
+                  border.width: 1
+                  border.color: selected ? win.accentColor : Qt.rgba(1, 1, 1, 0.13)
+
+                  PlainText {
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    color: win.textColor
+                    font.pixelSize: 9
+                    font.bold: selected
+                  }
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                      win.musicMissing = false
+                      win.settingsModified({ audioProfile: modelData.id })
+                      win.audioTrigger("go", modelData.id)
+                    }
+                  }
+                }
+              }
+            }
+
+            PlainText {
+              visible: win.musicMissing && win.audioProfile !== "off"
+              width: parent.width
+              wrapMode: Text.WordWrap
+              text: strings.t("musicNeedsSc")
+              color: win.mutedColor
+              font.pixelSize: 9
             }
           }
 
