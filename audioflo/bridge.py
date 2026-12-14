@@ -149,6 +149,7 @@ def start_sclang():
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["AUDIOFLO_SERVER_PORT"] = str(SERVER_PORT)
     env["AUDIOFLO_READY_PATH"] = READY_PATH
+    env["AUDIOFLO_BRIDGE_PID"] = str(os.getpid())
     log("start " + " ".join(cmd))
     proc = subprocess.Popen(
         cmd,

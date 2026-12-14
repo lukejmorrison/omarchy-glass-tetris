@@ -530,6 +530,21 @@ s.waitForBoot({
 		};
 	}).play;
 
+	// If the bridge dies (even by SIGKILL when the shell exits), stop the server and quit,
+	// so no sclang/scsynth is left holding the ports.
+	"AUDIOFLO_BRIDGE_PID".getenv !? { |pid|
+		Routine({
+			loop {
+				1.wait;
+				if (File.exists("/proc/" ++ pid).not) {
+					s.quit; // before any post: stdout is a dead pipe now
+					0.5.wait;
+					0.exit;
+				};
+			};
+		}).play(AppClock);
+	};
+
 	("port " ++ NetAddr.langPort).postln;
 	File.use(("AUDIOFLO_READY_PATH".getenv ? "~/.local/state/omarchy/audioflo.ready").standardizePath, "w", { |f|
 		f.write(NetAddr.langPort.asString ++ "\n");
