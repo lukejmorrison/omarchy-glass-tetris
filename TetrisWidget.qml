@@ -1821,6 +1821,10 @@ PanelWindow {
 
                   PlainText {
                     anchors.centerIn: parent
+                    width: parent.width - 6
+                    horizontalAlignment: Text.AlignHCenter
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 7
                     text: modelData.label
                     color: win.textColor
                     font.pixelSize: 9
